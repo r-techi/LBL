@@ -1,4 +1,5 @@
 #Code pour afficher les 6 spectres de neutrinos (4 muonique, electronique, anti muonique et antielectronique) dans le FD et 2 muonique et antimuonique dans le ND
+#Remplacement de Numpy par Jax et correction de la matrice de smearing
 
 #Imports:
 import uproot
@@ -7,23 +8,37 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import mplhep 
 import pandas as pd
+import math as m
 from matplotlib.ticker import AutoMinorLocator #Pour avoir les sous graduations
-from src.prob_jax import *
+from prob import *
 
 
 #-----------------------Energy binning-----------------------------
-binsize = jnp.array([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
+binsize_reco = jnp.array([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125,
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0])
+
 emin=0.0
 emax=110.0
+
+binsize = jnp.array([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
+0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125,
+0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
+0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
+0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
+0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 10, 10, 10, 10, 10, 10, 10, 10, 10])
+
 
 E_borders=jnp.concatenate([jnp.array([0]),jnp.cumsum(binsize)])
 E_centers=0.5*(E_borders[:-1] + E_borders[1:]) 
 dE= binsize
+
+E_borders_reco=jnp.concatenate([jnp.array([0]),jnp.cumsum(binsize_reco)])
+E_centers_reco=0.5*(E_borders_reco[:-1] + E_borders_reco[1:]) 
+dE_reco= binsize_reco
 
 #------------------------Parameters----------------------------
 #Flux
@@ -91,7 +106,7 @@ def smearing(filename):
             line=line.replace(';','')
             line=line.split(',')
             
-            valeurs = [float(v) for v in line[2:]] #on converti toute les valeurs de la ligne en float et on stock dans une liste
+            valeurs = [float(v) for v in line[2:]] #on converti toutes les valeurs de la ligne en float et on stock dans une liste
             line_dict = {}
             for i, val in enumerate(valeurs):
                 line_dict[f'bin_{i}'] = val #on creer une nouvelle colonne dans le dictionnaire et on stock la valeur associée
@@ -108,20 +123,14 @@ def spectre_brut(flux_col, sigE_col, proba, df_flux, df_cross):
         p=jnp.interp(E_centers, E_samples, proba)
     return fac_renorm * f * p * s * E_centers * dE
 
-def spectre_reco(nbr_bin,df_smearing,dN):
-    dN_reco = jnp.zeros(nbr_bin)
 
-    for j in range (nbr_bin): #bin energies vraies
-        test_norm=0
-        for i in range(nbr_bin): #bin energie reconstruite
-            dN_reco=dN_reco.at[i].add(dN[j]*df_smearing[f'bin_{j}'][i])
-            test_norm=test_norm+df_smearing[f'bin_{j}'][i]
-        #print(test_norm) #vérification que la somme des colonne =1 
-    return dN_reco
+def spectre_reco(df_smearing,dN): 
+    dN_reco = df_smearing@dN #avec produit matriciel de jax.numpy
+    return dN_reco#on fait un cut 
 
 def spectre_final(dN,eff,df_smearing):
     nbr_bin=jnp.shape(df_smearing)[0]
-    dN_reco=spectre_reco(nbr_bin,df_smearing,dN)
+    dN_reco=spectre_reco(df_smearing,dN)
     dN_final=dN_reco*eff
     return dN_final
 
@@ -202,8 +211,8 @@ df_cross_nc.log_E=10**df_cross_nc.log_E #conversion en échelle linéaire
 #Sectre avec réponse du détecteur
 df_smearing_nue=smearing("app_nue_sig.txt")
 df_smearing_antinue=smearing("app_nuebar_sig.txt")
-df_smearing_numu=smearing("dis_numu_sig.txt")
-df_smearing_antinumu=smearing("dis_numubar_sig.txt")
+# df_smearing_numu=smearing("dis_numu_sig.txt")
+# df_smearing_antinumu=smearing("dis_numubar_sig.txt")
 
 #efficacité
 eff_nue=eff_func('post_app_FHC_nue_sig.txt')
@@ -274,26 +283,26 @@ dN,dN_reco,dN_final=[],[],[]
 for i in range(3):
     dN_val= spectre_brut(flux_col, sigE_col, Prob[i], df_flux, df_cross)
     dN.append(dN_val)
-    nbr_bin=jnp.shape(df_smearing)[0]
-    dN_reco_val=spectre_reco(nbr_bin,df_smearing,dN_val)
+    dN_reco_val=spectre_reco(df_smearing,dN_val)
     dN_reco.append(dN_reco_val)
     dN_final_val=spectre_final(dN_val,eff,df_smearing)
     dN_final.append(dN_final_val)
 
 dN_final=jnp.array(dN_final)
 
+
 #------------------Bruit de fond-------------------------------------------------
 #bruit de fond du faisceau en nue et nuebar
 eff_bkg_nue=eff_func('post_app_FHC_nue_bkg.txt')
 df_smearing_bkg_nue=smearing("app_nue_bkg.txt")
-dN_bkg_nue=spectre_brut(FLUX_COL['e'], SIG_COL['e'], P_aucune, df_flux_nu_FD, df_cross_cc)
-dN_bkg_nue_reco=spectre_reco(nbr_bin,df_smearing_bkg_nue,dN_bkg_nue)
+dN_bkg_nue=spectre_brut(FLUX_COL['e'], SIG_COL['e'], P_ee(0), df_flux_nu_FD, df_cross_cc)
+dN_bkg_nue_reco=spectre_reco(df_smearing_bkg_nue,dN_bkg_nue)
 dN_final_bkg_nue=spectre_final(dN_bkg_nue,eff_bkg_nue,df_smearing_bkg_nue)
 
 eff_bkg_nuebar=eff_func('post_app_FHC_nuebar_bkg.txt')
 df_smearing_bkg_nuebar=smearing("app_nuebar_bkg.txt")
-dN_bkg_nuebar=spectre_brut(FLUX_COL['ebar'], SIG_COL['ebar'], P_aucune, df_flux_nu_FD, df_cross_cc)
-dN_bkg_nuebar_reco=spectre_reco(nbr_bin,df_smearing_bkg_nuebar,dN_bkg_nuebar)
+dN_bkg_nuebar=spectre_brut(FLUX_COL['ebar'], SIG_COL['ebar'], P_eebar(0), df_flux_nu_FD, df_cross_cc)
+dN_bkg_nuebar_reco=spectre_reco(df_smearing_bkg_nuebar,dN_bkg_nuebar)
 dN_final_bkg_nuebar=spectre_final(dN_bkg_nuebar,eff_bkg_nuebar,df_smearing_bkg_nuebar)
 
 dN_final_bkg_beam=dN_final_bkg_nuebar+dN_final_bkg_nue
@@ -301,7 +310,7 @@ dN_final_bkg_beam=dN_final_bkg_nuebar+dN_final_bkg_nue
 #bruit de fond du neutral current
 eff_bkg_NC=eff_func('post_app_FHC_NC_bkg.txt')
 df_smearing_bkg_NC=smearing("app_NC_bkg.txt")
-dN_bkg_NC=jnp.zeros(nbr_bin)
+dN_bkg_NC=jnp.zeros(jnp.size(binsize))
 for fl in ['e', 'mu', 'tau','ebar','mubar','taubar']:
     dN_bkg_NC += spectre_brut(FLUX_COL[fl], SIG_COL[fl], P_aucune,  df_flux_nu_FD, df_cross_nc)
 
@@ -330,7 +339,9 @@ dN_bkg_nutaubar=spectre_brut(FLUX_COL['mubar'], SIG_COL['taubar'], P_mutaubar(0)
 dN_final_bkg_nutaubar=spectre_final(dN_bkg_nutaubar,eff_bkg_nutaubar,df_smearing_bkg_nutaubar)
 
 dN_bkg=dN_final_bkg_beam+dN_final_bkg_NC+dN_final_bkg_numu+dN_final_bkg_numubar+dN_final_bkg_nutaubar+dN_final_bkg_nutau
-dN_final=dN_final+dN_bkg
+
+for i in range(3):
+    dN_final=dN_final.at[i].add(dN_bkg)
 
 
 #-------------------PLOTS-----------------------
@@ -382,30 +393,30 @@ def plot():
     plt.legend()
     plt.show()
 
-
     #Plot Smearing matrix
-    im=plt.imshow(df_smearing,vmin=0,vmax=1,origin='lower',extent=[emin, emax, emin, emax],cmap="viridis")
-    plt.xlabel("E true (bin) ")
-    plt.ylabel("E reco (bin)")
+    shape=jnp.shape(df_smearing)
+    im=plt.imshow(df_smearing,vmin=0,vmax=1,origin='lower',extent=[0, shape[0], 0, shape[1]],cmap="viridis")
+    plt.ylabel("E true (bin) ")
+    plt.xlabel("E reco (bin)")
     plt.colorbar(label="P(E_rec | E_true)")
     plt.title(r'smearing matrix for $\nu_e$')
     plt.show()
 
-    S = df_smearing[[f'bin_{j}' for j in range(nbr_bin)]].to_numpy()   # (nbr_bin, nbr_bin)
+    S = df_smearing  # (nbr_bin_reco, nbr_bin_true)
 
-    X, Y = jnp.meshgrid(E_borders, E_borders)     # grilles de FRONTIÈRES (n+1)×(n+1)
+    X, Y = jnp.meshgrid(E_borders_reco, E_borders)     # grilles de FRONTIÈRES (n+1)×(n+1)
 
-    plt.pcolormesh(X, Y, S, vmin=0, vmax=1, cmap='viridis')
-    plt.xlabel('E true (GeV)')
-    plt.ylabel('E reco (GeV)')
+    plt.pcolormesh(X, Y, S.T, vmin=0, vmax=1, cmap='viridis')
+    plt.ylabel('E true (GeV)')
+    plt.xlabel('E reco (GeV)')
     plt.colorbar(label='P(E_rec | E_true)')
     plt.title(r'Smearing matrix for $\nu_e$')
     plt.xlim(0, 8); plt.ylim(0, 8)
     plt.show()
 
-    plt.stairs(0.25*dN_reco[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$')
-    plt.stairs(0.25*dN_reco[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$')
-    plt.stairs(0.25*dN_reco[2]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=\pi/2$')
+    plt.stairs(0.25*dN_reco[0]/dE_reco, edges=E_borders_reco,label=r'$\delta_{CP}=-\pi/2$')
+    plt.stairs(0.25*dN_reco[1]/dE_reco, edges=E_borders_reco,label=r'$\delta_{CP}=0$')
+    plt.stairs(0.25*dN_reco[2]/dE_reco, edges=E_borders_reco,label=r'$\delta_{CP}=\pi/2$')
     plt.ylabel('event per 0.25 GeV')
     plt.xlabel('E(GeV)')
     plt.xlim([0,8])
@@ -416,7 +427,7 @@ def plot():
     plt.show()
 
     #Efficacité
-    plt.stairs(eff,edges=E_borders[:nbr_bin+1])
+    plt.stairs(eff,edges=E_borders_reco)
     plt.ylabel(r'$\epsilon$')
     plt.xlabel('E(GeV)')
     plt.xlim([0,10])
@@ -426,17 +437,32 @@ def plot():
     plt.show()
 
     #final plot
-    beam = 0.25*dN_final_bkg_beam/dE[:nbr_bin]
-    NC = 0.25*dN_final_bkg_NC/dE[:nbr_bin]
-    numu = 0.25*(dN_final_bkg_numu+dN_final_bkg_numubar)/dE[:nbr_bin]
-    nutau = 0.25*(dN_final_bkg_nutau+dN_final_bkg_nutaubar)/dE[:nbr_bin]
-    plt.stairs(0.25*dN_final[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$',color='black',linestyle='dashed')
-    plt.stairs(0.25*dN_final[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$',color='black',linestyle='solid')
-    plt.stairs(0.25*dN_final[2]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=\pi/2$',color='black',linestyle='dotted')
-    # plt.stairs(beam,edges=E_borders[:nbr_bin+1], baseline=0, fill=True, label='Beam', color='blue')
-    # plt.stairs(beam+NC, edges=E_borders[:nbr_bin+1], baseline=beam,fill=True, label='NC',color='lime')
-    # plt.stairs(beam+NC+numu,edges=E_borders[:nbr_bin+1], baseline=beam+NC,fill=True, label=r'$\nu_\mu$',color='magenta')
-    # plt.stairs(beam+NC+numu+nutau, edges=E_borders[:nbr_bin+1],baseline=beam+NC+numu, fill=True, label=r'$\nu_\tau$',color='cyan')
+    beam = 0.25*dN_final_bkg_beam/dE_reco
+    NC = 0.25*dN_final_bkg_NC/dE_reco
+    numu = 0.25*(dN_final_bkg_numu+dN_final_bkg_numubar)/dE_reco
+    nutau = 0.25*(dN_final_bkg_nutau+dN_final_bkg_nutaubar)/dE_reco
+    plt.stairs(0.25*dN_final[0]/dE_reco, edges=E_borders_reco,label=r'$\delta_{CP}=-\pi/2$',color='black',linestyle='dashed')
+    plt.stairs(0.25*dN_final[1]/dE_reco, edges=E_borders_reco,label=r'$\delta_{CP}=0$',color='black',linestyle='solid')
+    plt.stairs(0.25*dN_final[2]/dE_reco, edges=E_borders_reco,label=r'$\delta_{CP}=\pi/2$',color='black',linestyle='dotted')
+    plt.stairs(beam,edges=E_borders_reco, baseline=0, fill=True, label='Beam', color='blue')
+    plt.stairs(beam+NC, edges=E_borders_reco, baseline=beam,fill=True, label='NC',color='lime')
+    plt.stairs(beam+NC+numu,edges=E_borders_reco, baseline=beam+NC,fill=True, label=r'$\nu_\mu$',color='magenta')
+    plt.stairs(beam+NC+numu+nutau, edges=E_borders_reco,baseline=beam+NC+numu, fill=True, label=r'$\nu_\tau$',color='cyan')
+    plt.ylabel('event per 0.25 GeV')
+    plt.xlabel('E(GeV)')
+    plt.xlim([0,8])
+    plt.legend()
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.show()
+
+
+#spectre backgrounds
+def plot_bkg():
+    plt.stairs(0.25*dN_final_bkg_beam/dE_reco, edges=E_borders_reco,label='bkg beam')
+    plt.stairs(0.25*dN_final_bkg_NC/dE_reco, edges=E_borders_reco,label='bkg NC')
+    plt.stairs(0.25*(dN_final_bkg_numu+dN_final_bkg_numubar)/dE_reco, edges=E_borders_reco,label=r'bkg $\nu_{\mu}$')
+    plt.stairs(0.25*(dN_final_bkg_nutau+dN_final_bkg_nutaubar)/dE_reco, edges=E_borders_reco,label=r'bkg $\nu_{\tau}$')
     plt.ylabel('event per 0.25 GeV')
     plt.xlabel('E(GeV)')
     plt.xlim([0,8])
@@ -446,16 +472,4 @@ def plot():
     plt.show()
 
 plot()
-
-# #spectre background
-# plt.stairs(0.25*dN_final_bkg_beam/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label='bkg beam')
-# plt.stairs(0.25*dN_final_bkg_NC/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label='bkg NC')
-# plt.stairs(0.25*(dN_final_bkg_numu+dN_final_bkg_numubar)/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'bkg $\nu_{\mu}$')
-# plt.stairs(0.25*(dN_final_bkg_nutau+dN_final_bkg_nutaubar)/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'bkg $\nu_{\tau}$')
-# plt.ylabel('event per 0.25 GeV')
-# plt.xlabel('E(GeV)')
-# #plt.xlim([0,8])
-# plt.legend()
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.show()
+plot_bkg()
