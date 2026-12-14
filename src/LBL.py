@@ -330,117 +330,137 @@ dN_final=dN_final+dN_bkg
 
 
 #-------------------PLOTS-----------------------
-# #Flux FD
-# plt.plot(df_flux.E,df_flux[flux_col]*POT,label=r'$\nu_{\mu}$ FHC')
-# #plt.xlim([0,10])
-# plt.ylabel(r'$\Phi (\nu/m^2/GeV 1.1\times 10^{21} POT)$') #POT=Proton On Target
-# plt.xlabel('E(GeV)')
-# plt.title("Unoscillated flux")
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.show()
+df_flux=df_flux_nu_FD
+df_cross,y=df_cross_cc,y_cc
+eff=eff_bkg_nue
+df_smearing=df_smearing_bkg_nue
+Prob=[P_ee(CP) for CP in delta_CP]
+flux_col=FLUX_COL['e']
+sigE_col=SIG_COL['e']
 
-# #Cross section 
-# #plt.plot(df_cross.log_E,y)
-# plt.plot(df_cross.log_E,df_cross[sigE_col])
-# #plt.xlim([0,8])
-# plt.ylabel(r'$\sigma_{\nu_e} /\ 10^{-38} E(cm^2/GeV/nucleons)$')
-# plt.xlabel('E(GeV)')
-# plt.title("Charged current electronic neutrino interaction cross section")
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.show()
+dN,dN_reco,dN_final=[],[],[]
+for i in range(3):
+    dN_val= spectre_brut(flux_col, sigE_col, Prob[i], df_flux, df_cross)
+    dN.append(dN_val)
+    nbr_bin=np.shape(df_smearing)[0]
+    dN_reco_val=spectre_reco(nbr_bin,df_smearing,dN_val)
+    dN_reco.append(dN_reco_val)
+    dN_final_val=spectre_final(dN_val,eff,df_smearing)
+    dN_final.append(dN_final_val)
 
-# # Probabilité d'oscillation 
-# plt.plot(E_samples,Prob[0],label=r'$\delta_{CP}=-\pi/2$')
-# plt.plot(E_samples,Prob[1],label=r'$\delta_{CP}=0$')
-# plt.plot(E_samples,Prob[2],label=r'$\delta_{CP}=\pi/2$')
-# #plt.xlim([5e-1,8])
-# plt.xlabel("E(GeV)")
-# plt.ylabel(r'$P_(\bar{\nu_{\mu}}\rightarrow \bar{\nu_{\mu}})$')
-# plt.title("Probabilité d'oscillation au FD")
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.legend()
-# plt.show()
+def plot():
+    #Flux FD
+    plt.plot(df_flux.E,df_flux[flux_col]*POT,label=r'$\nu_{\mu}$ FHC')
+    plt.xlim([0,10])
+    plt.ylabel(r'$\Phi (\nu/m^2/GeV 1.1\times 10^{21} POT)$') #POT=Proton On Target
+    plt.xlabel('E(GeV)')
+    plt.title("Unoscillated flux")
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.show()
 
-# #Spectre sans traitement (sans réponse détecteur + sans efficacité)
-# plt.stairs(0.25*dN[0]/dE, edges=E_borders,label=r'$\delta_{CP}=-\pi/2$')
-# plt.stairs(0.25*dN[1]/dE, edges=E_borders,label=r'$\delta_{CP}=0$')
-# plt.stairs(0.25*dN[2]/dE, edges=E_borders,label=r'$\delta_{CP}=\pi/2$')
-# plt.ylabel('event per 0.25 GeV')
-# plt.xlabel('E(GeV)')
-# #plt.xlim([0,8])
-# plt.title(r"$\nu_e$  spectrum during 3.5 years")
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.legend()
-# plt.show()
+    #Cross section 
+    #plt.plot(df_cross.log_E,y)
+    plt.plot(df_cross.log_E,df_cross[sigE_col])
+    plt.xlim([0,8])
+    plt.ylabel(r'$\sigma_{\nu_e} /\ 10^{-38} E(cm^2/GeV/nucleons)$')
+    plt.xlabel('E(GeV)')
+    plt.title("Charged current electronic neutrino interaction cross section")
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.show()
 
+    # Probabilité d'oscillation 
+    plt.plot(E_samples,Prob[0],label=r'$\delta_{CP}=-\pi/2$')
+    plt.plot(E_samples,Prob[1],label=r'$\delta_{CP}=0$')
+    plt.plot(E_samples,Prob[2],label=r'$\delta_{CP}=\pi/2$')
+    plt.xlim([5e-1,8])
+    plt.xlabel("E(GeV)")
+    plt.ylabel(r'$P_(\bar{\nu_{\mu}}\rightarrow \bar{\nu_{\mu}})$')
+    plt.title("Probabilité d'oscillation au FD")
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.legend()
+    plt.show()
 
-# #Plot Smearing matrix
-# im=plt.imshow(df_smearing,vmin=0,vmax=1,origin='lower',extent=[emin, emax, emin, emax],cmap="viridis")
-# plt.xlabel("E true (bin) ")
-# plt.ylabel("E reco (bin)")
-# plt.colorbar(label="P(E_rec | E_true)")
-# plt.title(r'smearing matrix for $\nu_e$')
-# plt.show()
-
-# S = df_smearing[[f'bin_{j}' for j in range(nbr_bin)]].to_numpy()   # (nbr_bin, nbr_bin)
-
-# X, Y = np.meshgrid(E_borders, E_borders)     # grilles de FRONTIÈRES (n+1)×(n+1)
-
-# plt.pcolormesh(X, Y, S, vmin=0, vmax=1, cmap='viridis')
-# plt.xlabel('E true (GeV)')
-# plt.ylabel('E reco (GeV)')
-# plt.colorbar(label='P(E_rec | E_true)')
-# plt.title(r'Smearing matrix for $\nu_e$')
-# #plt.xlim(0, 8); plt.ylim(0, 8)
-# plt.show()
+    #Spectre sans traitement (sans réponse détecteur + sans efficacité)
+    plt.stairs(0.25*dN[0]/dE, edges=E_borders,label=r'$\delta_{CP}=-\pi/2$')
+    plt.stairs(0.25*dN[1]/dE, edges=E_borders,label=r'$\delta_{CP}=0$')
+    plt.stairs(0.25*dN[2]/dE, edges=E_borders,label=r'$\delta_{CP}=\pi/2$')
+    plt.ylabel('event per 0.25 GeV')
+    plt.xlabel('E(GeV)')
+    plt.xlim([0,8])
+    plt.title(r"$\nu_e$  spectrum during 3.5 years")
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.legend()
+    plt.show()
 
 
-# plt.stairs(0.25*dN_reco[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$')
-# plt.stairs(0.25*dN_reco[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$')
-# plt.stairs(0.25*dN_reco[2]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=\pi/2$')
+    #Plot Smearing matrix
+    im=plt.imshow(df_smearing,vmin=0,vmax=1,origin='lower',extent=[emin, emax, emin, emax],cmap="viridis")
+    plt.xlabel("E true (bin) ")
+    plt.ylabel("E reco (bin)")
+    plt.colorbar(label="P(E_rec | E_true)")
+    plt.title(r'smearing matrix for $\nu_e$')
+    plt.show()
 
-# plt.ylabel('event per 0.25 GeV')
-# plt.xlabel('E(GeV)')
-# #plt.xlim([0,8])
-# plt.title(r"$\nu_e$  spectrum smeared during 3.5 years")
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.legend()
-# plt.show()
+    S = df_smearing[[f'bin_{j}' for j in range(nbr_bin)]].to_numpy()   # (nbr_bin, nbr_bin)
 
-# #Efficacité
-# plt.stairs(eff,edges=E_borders[:nbr_bin+1])
-# plt.ylabel(r'$\epsilon$')
-# plt.xlabel('E(GeV)')
-# plt.xlim([0,10])
-# plt.title("efficiency")
-# plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-# plt.show()
+    X, Y = np.meshgrid(E_borders, E_borders)     # grilles de FRONTIÈRES (n+1)×(n+1)
 
-#final plot
-beam = 0.25*dN_final_bkg_beam/dE[:nbr_bin]
-NC = 0.25*dN_final_bkg_NC/dE[:nbr_bin]
-numu = 0.25*(dN_final_bkg_numu+dN_final_bkg_numubar)/dE[:nbr_bin]
-nutau = 0.25*(dN_final_bkg_nutau+dN_final_bkg_nutaubar)/dE[:nbr_bin]
-plt.stairs(0.25*dN_final[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$',color='black',linestyle='dashed')
-plt.stairs(0.25*dN_final[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$',color='black',linestyle='solid')
-plt.stairs(0.25*dN_final[2]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=\pi/2$',color='black',linestyle='dotted')
-plt.stairs(beam,edges=E_borders[:nbr_bin+1], baseline=0, fill=True, label='Beam', color='blue')
-plt.stairs(beam+NC, edges=E_borders[:nbr_bin+1], baseline=beam,fill=True, label='NC',color='lime')
-plt.stairs(beam+NC+numu,edges=E_borders[:nbr_bin+1], baseline=beam+NC,fill=True, label=r'$\nu_\mu$',color='magenta')
-plt.stairs(beam+NC+numu+nutau, edges=E_borders[:nbr_bin+1],baseline=beam+NC+numu, fill=True, label=r'$\nu_\tau$',color='cyan')
-plt.ylabel('event per 0.25 GeV')
-plt.xlabel('E(GeV)')
-plt.xlim([0,8])
-plt.legend()
-plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
-plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
-plt.show()
+    plt.pcolormesh(X, Y, S, vmin=0, vmax=1, cmap='viridis')
+    plt.xlabel('E true (GeV)')
+    plt.ylabel('E reco (GeV)')
+    plt.colorbar(label='P(E_rec | E_true)')
+    plt.title(r'Smearing matrix for $\nu_e$')
+    plt.xlim(0, 8); plt.ylim(0, 8)
+    plt.show()
+
+
+    plt.stairs(0.25*dN_reco[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$')
+    plt.stairs(0.25*dN_reco[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$')
+    plt.stairs(0.25*dN_reco[2]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=\pi/2$')
+    plt.ylabel('event per 0.25 GeV')
+    plt.xlabel('E(GeV)')
+    plt.xlim([0,8])
+    plt.title(r"$\nu_e$  spectrum smeared during 3.5 years")
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.legend()
+    plt.show()
+
+    #Efficacité
+    plt.stairs(eff,edges=E_borders[:nbr_bin+1])
+    plt.ylabel(r'$\epsilon$')
+    plt.xlabel('E(GeV)')
+    plt.xlim([0,10])
+    plt.title("efficiency")
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.show()
+
+    #final plot
+    beam = 0.25*dN_final_bkg_beam/dE[:nbr_bin]
+    NC = 0.25*dN_final_bkg_NC/dE[:nbr_bin]
+    numu = 0.25*(dN_final_bkg_numu+dN_final_bkg_numubar)/dE[:nbr_bin]
+    nutau = 0.25*(dN_final_bkg_nutau+dN_final_bkg_nutaubar)/dE[:nbr_bin]
+    plt.stairs(0.25*dN_final[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$',color='black',linestyle='dashed')
+    plt.stairs(0.25*dN_final[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$',color='black',linestyle='solid')
+    plt.stairs(0.25*dN_final[2]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=\pi/2$',color='black',linestyle='dotted')
+    # plt.stairs(beam,edges=E_borders[:nbr_bin+1], baseline=0, fill=True, label='Beam', color='blue')
+    # plt.stairs(beam+NC, edges=E_borders[:nbr_bin+1], baseline=beam,fill=True, label='NC',color='lime')
+    # plt.stairs(beam+NC+numu,edges=E_borders[:nbr_bin+1], baseline=beam+NC,fill=True, label=r'$\nu_\mu$',color='magenta')
+    # plt.stairs(beam+NC+numu+nutau, edges=E_borders[:nbr_bin+1],baseline=beam+NC+numu, fill=True, label=r'$\nu_\tau$',color='cyan')
+    plt.ylabel('event per 0.25 GeV')
+    plt.xlabel('E(GeV)')
+    plt.xlim([0,8])
+    plt.legend()
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.show()
+
+plot()
 
 # #spectre background
 # plt.stairs(0.25*dN_final_bkg_beam/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label='bkg beam')
