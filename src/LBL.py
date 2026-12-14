@@ -3,26 +3,27 @@
 #Imports:
 import uproot
 import numpy as np
+import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import mplhep 
 import pandas as pd
 from matplotlib.ticker import AutoMinorLocator #Pour avoir les sous graduations
-from src.prob import *
+from src.prob_jax import *
 
 
 #-----------------------Energy binning-----------------------------
-binsize = [0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
+binsize = jnp.array([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125,
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 
-0.125, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0]
+0.125, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0])
 emin=0.0
 emax=110.0
 
-E_borders=np.concatenate([[0],np.cumsum(binsize)])
+E_borders=jnp.concatenate([jnp.array([0]),jnp.cumsum(binsize)])
 E_centers=0.5*(E_borders[:-1] + E_borders[1:]) 
-dE= np.array(binsize)
+dE= binsize
 
 #------------------------Parameters----------------------------
 #Flux
@@ -32,7 +33,7 @@ M_Ar=39.948 #Mass molaire Argon en g/mol
 
 #Proba oscillation
 E=2.5 #GeV
-E_samples = np.linspace(0.5, 10, 200) #en GeV
+E_samples = jnp.linspace(0.5, 10, 200) #en GeV
 L_ND=574 #km
 L_FD=1285 #km
 th23=0.866
@@ -42,21 +43,22 @@ dm31=2.451e-3 #eV^2
 dm21=7.39e-5
 d31=1.267*dm31*L_FD/E_samples
 d21=1.267*dm21*L_FD/E_samples
-delta_CP=[-np.pi/2,0,np.pi/2]
+delta_CP=[-jnp.pi/2,0,jnp.pi/2]
 rho=2.848 #g/cm3 avec 2% d'incertitudes relative #effet de la matière
-a=rho/(3500*3) #=Gf*Ne/np.sqrt(2) et a est en km-1.g-1.cm-3 
+a=rho/(3500*3) #=Gf*Ne/jnp.sqrt(2) et a est en km-1.g-1.cm-3 
 
 #Spectre
 fac_renorm=1e-4*1e-38*POT*Na*40*(2e10+2*3e10+3*4e10+2*4e10)*0.5/M_Ar #7/2 years
- 
+
 #-------------------------Functions-----------------------------
 def lissage(signal_brut,L): #fonction de moyenne glissante 
-    res = np.copy(signal_brut) # duplication des valeurs
+    signal_brut=signal_brut.to_numpy()
+    res = jnp.copy(signal_brut) # duplication des valeurs
     for i in range (1,len(signal_brut)-1): # toutes les valeurs sauf la première et la dernière
         L_g = min(i,L) # nombre de valeurs disponibles à gauche
         L_d = min(len(signal_brut)-i-1,L) # nombre de valeurs disponibles à droite
         Li=min(L_g,L_d)
-        res[i]=np.sum(signal_brut[i-Li:i+Li+1])/(2*Li+1)
+        res=res.at[i].set(jnp.sum(signal_brut[i-Li:i+Li+1])/(2*Li+1))
     return res
 
 def flux(filename):
@@ -71,7 +73,7 @@ def cross(filename):
     return df_cross,y
 
 def sinc(x):
-    return np.sinc(x/np.pi)
+    return jnp.sinc(x/jnp.pi)
 
 def smearing(filename):
     """
@@ -98,27 +100,27 @@ def smearing(filename):
     return df_smearing
 
 def spectre_brut(flux_col, sigE_col, proba, df_flux, df_cross):
-    f = np.interp(E_centers, df_flux.E, df_flux[flux_col])
-    s = np.interp(E_centers, df_cross.log_E, df_cross[sigE_col])
-    if np.isscalar(proba):
+    f = jnp.interp(E_centers, df_flux.E.to_numpy(), df_flux[flux_col].to_numpy())
+    s = jnp.interp(E_centers, df_cross.log_E.to_numpy(), df_cross[sigE_col].to_numpy())
+    if jnp.isscalar(proba):
         p = proba 
     else:
-        p=np.interp(E_centers, E_samples, proba)
+        p=jnp.interp(E_centers, E_samples, proba)
     return fac_renorm * f * p * s * E_centers * dE
 
 def spectre_reco(nbr_bin,df_smearing,dN):
-    dN_reco = np.zeros(nbr_bin)
+    dN_reco = jnp.zeros(nbr_bin)
 
     for j in range (nbr_bin): #bin energies vraies
         test_norm=0
         for i in range(nbr_bin): #bin energie reconstruite
-            dN_reco[i]=dN_reco[i]+dN[j]*df_smearing[f'bin_{j}'][i]
+            dN_reco=dN_reco.at[i].add(dN[j]*df_smearing[f'bin_{j}'][i])
             test_norm=test_norm+df_smearing[f'bin_{j}'][i]
         #print(test_norm) #vérification que la somme des colonne =1 
     return dN_reco
 
 def spectre_final(dN,eff,df_smearing):
-    nbr_bin=np.shape(df_smearing)[0]
+    nbr_bin=jnp.shape(df_smearing)[0]
     dN_reco=spectre_reco(nbr_bin,df_smearing,dN)
     dN_final=dN_reco*eff
     return dN_final
@@ -130,7 +132,7 @@ def eff_func(filename):
         eff=eff.replace('{','')
         eff=eff.replace('}','')
         eff=eff.split(',')
-        eff=[float(i) for i in eff]
+        eff=jnp.array([float(i) for i in eff])
     return eff
 
 #Proba calculé avec le code python prob.py (aide de Pablo)
@@ -254,7 +256,7 @@ sigE_col=SIG_COL['e']
 # df_cross,y=df_cross_cc,y_cc
 # eff=eff_numu
 # df_smearing=df_smearing_numu
-# Prob=P_aucune*np.ones(3)
+# Prob=P_aucune*jnp.ones(3)
 # flux_col=FLUX_COL['mu']
 # sigE_col=SIG_COL['mu']
 
@@ -263,7 +265,7 @@ sigE_col=SIG_COL['e']
 # df_cross,y=df_cross_cc,y_cc
 # eff=eff_antinumu
 # df_smearing=df_smearing_antinumu
-# Prob=P_aucune*np.ones(3)
+# Prob=P_aucune*jnp.ones(3)
 # flux_col=FLUX_COL['mubar']
 # sigE_col=SIG_COL['mubar']
 
@@ -272,11 +274,13 @@ dN,dN_reco,dN_final=[],[],[]
 for i in range(3):
     dN_val= spectre_brut(flux_col, sigE_col, Prob[i], df_flux, df_cross)
     dN.append(dN_val)
-    nbr_bin=np.shape(df_smearing)[0]
+    nbr_bin=jnp.shape(df_smearing)[0]
     dN_reco_val=spectre_reco(nbr_bin,df_smearing,dN_val)
     dN_reco.append(dN_reco_val)
     dN_final_val=spectre_final(dN_val,eff,df_smearing)
     dN_final.append(dN_final_val)
+
+dN_final=jnp.array(dN_final)
 
 #------------------Bruit de fond-------------------------------------------------
 #bruit de fond du faisceau en nue et nuebar
@@ -297,7 +301,7 @@ dN_final_bkg_beam=dN_final_bkg_nuebar+dN_final_bkg_nue
 #bruit de fond du neutral current
 eff_bkg_NC=eff_func('post_app_FHC_NC_bkg.txt')
 df_smearing_bkg_NC=smearing("app_NC_bkg.txt")
-dN_bkg_NC=np.zeros(nbr_bin)
+dN_bkg_NC=jnp.zeros(nbr_bin)
 for fl in ['e', 'mu', 'tau','ebar','mubar','taubar']:
     dN_bkg_NC += spectre_brut(FLUX_COL[fl], SIG_COL[fl], P_aucune,  df_flux_nu_FD, df_cross_nc)
 
@@ -330,24 +334,6 @@ dN_final=dN_final+dN_bkg
 
 
 #-------------------PLOTS-----------------------
-df_flux=df_flux_nu_FD
-df_cross,y=df_cross_cc,y_cc
-eff=eff_bkg_nue
-df_smearing=df_smearing_bkg_nue
-Prob=[P_ee(CP) for CP in delta_CP]
-flux_col=FLUX_COL['e']
-sigE_col=SIG_COL['e']
-
-dN,dN_reco,dN_final=[],[],[]
-for i in range(3):
-    dN_val= spectre_brut(flux_col, sigE_col, Prob[i], df_flux, df_cross)
-    dN.append(dN_val)
-    nbr_bin=np.shape(df_smearing)[0]
-    dN_reco_val=spectre_reco(nbr_bin,df_smearing,dN_val)
-    dN_reco.append(dN_reco_val)
-    dN_final_val=spectre_final(dN_val,eff,df_smearing)
-    dN_final.append(dN_final_val)
-
 def plot():
     #Flux FD
     plt.plot(df_flux.E,df_flux[flux_col]*POT,label=r'$\nu_{\mu}$ FHC')
@@ -407,7 +393,7 @@ def plot():
 
     S = df_smearing[[f'bin_{j}' for j in range(nbr_bin)]].to_numpy()   # (nbr_bin, nbr_bin)
 
-    X, Y = np.meshgrid(E_borders, E_borders)     # grilles de FRONTIÈRES (n+1)×(n+1)
+    X, Y = jnp.meshgrid(E_borders, E_borders)     # grilles de FRONTIÈRES (n+1)×(n+1)
 
     plt.pcolormesh(X, Y, S, vmin=0, vmax=1, cmap='viridis')
     plt.xlabel('E true (GeV)')
@@ -416,7 +402,6 @@ def plot():
     plt.title(r'Smearing matrix for $\nu_e$')
     plt.xlim(0, 8); plt.ylim(0, 8)
     plt.show()
-
 
     plt.stairs(0.25*dN_reco[0]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=-\pi/2$')
     plt.stairs(0.25*dN_reco[1]/dE[:nbr_bin], edges=E_borders[:nbr_bin+1],label=r'$\delta_{CP}=0$')
