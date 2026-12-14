@@ -63,6 +63,16 @@ def plot_flux(df_flux,flux_col): #fichier globes
     plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
     plt.show()
 
+def plot_flux2(df_flux,flux_col,bords): #fichier root
+    plt.stairs(df_flux[flux_col]*POT,edges=bords)
+    plt.ylabel(r'$\Phi (\nu/m^2/GeV 1.1\times 10^{21} POT)$') #POT=Proton On Target
+    plt.xlabel('E(GeV)')
+    plt.title("Unoscillated flux")
+    plt.xlim([0,10])
+    plt.gca().xaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.gca().yaxis.set_minor_locator(AutoMinorLocator(5))
+    plt.show()
+
 def plot_eff(eff):
     #Efficacité
     plt.stairs(eff,edges=E_borders_reco)

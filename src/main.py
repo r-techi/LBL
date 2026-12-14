@@ -16,36 +16,40 @@ from spectra import *
 from plots import *
 from files_dune import *
 
+cut=65 #8GeV
+# cut=69 #10GeV
+
 def main_sig(alpha,beta,df_flux,delta_CP):
     eff=eff_func(f'post_app_FHC_nu{beta}_sig.txt')
-    df_smearing=smearing(f"app_nu{beta}_sig.txt")
+    df_smearing=jnp.array(smearing(f"app_nu{beta}_sig.txt"))
 
     #version vectorisé de JAX
-    prob=jvmap(lambda cp: prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,E_samples,dm21,dm31,th12,th13,th23,cp,is_antineutrino=False))(delta_CP) #NO
-    #prob=jvmap(lambda cp: prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,E_samples,dm21_IO,dm31_IO,th12_IO,th13_IO,th23_IO,cp,is_antineutrino=False))(delta_CP) #IO
+    prob=jvmap(lambda cp: prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,jnp.array(df_flux.E),dm21,dm31,th12,th13,th23,cp,is_antineutrino=False))(delta_CP) #NO
+    #prob=jvmap(lambda cp: prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,jnp.array(df_flux.E),dm21_IO,dm31_IO,th12_IO,th13_IO,th23_IO,cp,is_antineutrino=False))(delta_CP) #IO
     dN=jvmap(lambda p: spectre_brut(FLUX_COL[alpha],SIG_COL[beta],p,df_flux,df_cross_cc))(prob)
-    dN_final=jvmap(lambda d: spectre_final(d,eff,df_smearing))(dN)
+    dN_final=jvmap(lambda d: spectre_final(d,eff,df_smearing[:,:cut]))(dN[:,:cut])
     return prob,dN,dN_final
 
 #------------------Bruit de fond-------------------------------------------------
 def bkg(alpha, beta, name,df_flux,df_cross,is_nu=False):
     eff_bkg=eff_func(f'post_app_FHC_{name}_bkg.txt')
-    df_smearing_bkg=smearing(f"app_{name}_bkg.txt")
-    prob=prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,E_samples,dm21,dm31,th12,th13,th23,0,is_antineutrino=is_nu) #NO
-    #prob=prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,E_samples,dm21_IO,dm31_IO,th12_IO,th13_IO,th23_IO,0,is_antineutrino=is_nu) #IO
+    df_smearing_bkg=jnp.array(smearing(f"app_{name}_bkg.txt"))
+    prob=prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,jnp.array(df_flux.E),dm21,dm31,th12,th13,th23,0,is_antineutrino=is_nu) #NO
+    #prob=prob_matter(PROB_COL[alpha],PROB_COL[beta],L_FD,jnp.array(df_flux.E),dm21_IO,dm31_IO,th12_IO,th13_IO,th23_IO,0,is_antineutrino=is_nu) #IO
     if name=='NC':
         prob=1
     dN_bkg=spectre_brut(FLUX_COL[alpha], SIG_COL[beta],prob, df_flux, df_cross)
-    dN_final_bkg=spectre_final(dN_bkg,eff_bkg,df_smearing_bkg)
+    dN_final_bkg=spectre_final(dN_bkg[:cut],eff_bkg,df_smearing_bkg[:,:cut])
     return dN_final_bkg
 
 #-----------------------MAIN---------------------------
 alpha='mu'
 beta='e'
-df_flux=df_flux_nu_FD #to change with nu or antinu and FD or ND
+
+bords,df_flux=flux_root("flux_dune_neutrino_FD") #fichier root
+dE_flux=jnp.diff(jnp.array(bords))
 
 prob,dN,dN_final=main_sig(alpha,beta,df_flux,delta_CP) #récupération du spectre principal
-
 beam_bkg=bkg('e','e','nue',df_flux,df_cross_cc)+bkg('ebar','ebar','nuebar',df_flux,df_cross_cc,is_nu=True)
 nc_bkg=jnp.zeros(jnp.size(binsize_reco))
 for fl in ['e', 'mu', 'tau','ebar','mubar','taubar']:
@@ -57,23 +61,23 @@ dN_bkg_total = jnp.sum(dN_bkg, axis=0)
 dN_total=dN_final+dN_bkg_total
 
 #------------Verification number of event [0.5,10]GeV-------------------------
-# print('NO nue oscillated #event for deltaCP=-pi/2 :',jnp.sum(dN_final[0][3:66]), 'vs 1395')
-# print('NO nue oscillated #event for deltaCP=0 :',jnp.sum(dN_final[1][3:66]), 'vs 1155')
-# print('NO beam CC bkg #event for deltaCP=0 :',jnp.sum(beam_bkg[3:66]), 'vs 228')
-# print('NO NC bkg #event for deltaCP=0 :',jnp.sum(nc_bkg[3:66]), 'vs 84')
-# print('NO mu+mubar bkg #event for deltaCP=0 :',jnp.sum(mu_bkg[3:66]), 'vs 15')
+# print('NO nue oscillated #event for deltaCP=-pi/2 :',jnp.sum(dN_final[0][4:67]), 'vs 1395')
+# print('NO nue oscillated #event for deltaCP=0 :',jnp.sum(dN_final[1][4:67]), 'vs 1155')
+# print('NO beam CC bkg #event for deltaCP=0 :',jnp.sum(beam_bkg[4:67]), 'vs 228')
+# print('NO NC bkg #event for deltaCP=0 :',jnp.sum(nc_bkg[4:67]), 'vs 84')
+# print('NO mu+mubar bkg #event for deltaCP=0 :',jnp.sum(mu_bkg[4:67]), 'vs 15')
 
-# print('IO nue oscillated #event for deltaCP=-pi/2 :',jnp.sum(dN_final[0][3:66]), 'vs 707')
-# print('IO nue oscillated #event for deltaCP=0 :',jnp.sum(dN_final[1][3:66]), 'vs 526')
-# print('IO beam CC bkg #event for deltaCP=0 :',jnp.sum(beam_bkg[3:66]), 'vs 235')
-# print('IO NC bkg #event for deltaCP=0 :',jnp.sum(nc_bkg[3:66]), 'vs 84')
-# print('IO mu+mubar bkg #event for deltaCP=0 :',jnp.sum(mu_bkg[3:66]), 'vs 15')
+# print('IO nue oscillated #event for deltaCP=-pi/2 :',jnp.sum(dN_final[0][4:67]), 'vs 707')
+# print('IO nue oscillated #event for deltaCP=0 :',jnp.sum(dN_final[1][4:67]), 'vs 526')
+# print('IO beam CC bkg #event for deltaCP=0 :',jnp.sum(beam_bkg[4:67]), 'vs 235')
+# print('IO NC bkg #event for deltaCP=0 :',jnp.sum(nc_bkg[4:67]), 'vs 84')
+# print('IO mu+mubar bkg #event for deltaCP=0 :',jnp.sum(mu_bkg[4:67]), 'vs 15')
 
 #----------------Plots de vérification------------------
-plot_flux(df_flux,FLUX_COL[alpha])
+plot_flux2(df_flux,FLUX_COL[alpha],bords)
 plot_cross(df_cross_cc,SIG_COL[beta])
-plot_prob(E_samples,prob,f'P({alpha} to {beta})')
-plot_spectrum(dN,0,dE,E_centers,E_borders,fr'spectre brute $\nu_{beta}$')
+plot_prob(jnp.array(df_flux.E),prob,f'P({alpha} to {beta})')
+plot_spectrum(dN,0,dE_flux,jnp.array(df_flux.E),bords,fr'spectre brute $\nu_{beta}$')
 plot_smearing(smearing(f"app_nu{beta}_sig.txt"),r"$\nu_e$")
 plot_eff(eff_func(f'post_app_FHC_nu{beta}_sig.txt'))
 plot_spectrum(dN_total,dN_bkg,dE_reco,E_centers_reco,E_borders_reco,fr'spectre apparition $\nu_{beta}$ au FD',bkg=True)

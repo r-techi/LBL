@@ -10,6 +10,28 @@ def flux(filename): #Globes data
     df_flux=pd.DataFrame({'E':data_flux[:,0],'flux_e':data_flux[:,1],'flux_mu':data_flux[:,2],'flux_tau':data_flux[:,3],'flux_ae':data_flux[:,4],'flux_amu':data_flux[:,5],'flux_atau':data_flux[:,6]})
     return df_flux
 
+def flux_root(filename): #root data
+    with uproot.open(f"DUNE_TDR_data/anc/dune_flux/{filename}.root") as fichier:
+        hist_numu = fichier["numu_flux"]
+        hist_numubar = fichier["numubar_flux"]
+        hist_nue = fichier["nue_flux"]
+        hist_nuebar = fichier["nuebar_flux"]
+        hist_nutau = fichier["nutau_flux"]
+        hist_nutaubar = fichier["nutaubar_flux"]
+
+        valeurs_mu, bords = hist_numu.to_numpy()
+        valeurs_mubar = hist_numubar.to_numpy()[0]
+        valeurs_ebar = hist_nuebar.to_numpy()[0]
+        valeurs_e = hist_nue.to_numpy()[0]
+        valeurs_taubar = hist_nutaubar.to_numpy()[0]
+        valeurs_tau = hist_nutau.to_numpy()[0]
+
+        centres = 0.5 * (bords[:-1] + bords[1:])
+        data_flux = jnp.column_stack((centres, valeurs_e,valeurs_mu,valeurs_tau,valeurs_ebar,valeurs_mubar,valeurs_taubar))
+        df_flux=pd.DataFrame({'E':data_flux[:,0],'flux_e':data_flux[:,1],'flux_mu':data_flux[:,2],'flux_tau':data_flux[:,3],'flux_ae':data_flux[:,4],'flux_amu':data_flux[:,5],'flux_atau':data_flux[:,6]})
+        np.savetxt("neutrino_flux_FD.txt",data_flux,header="Centre_Bin  nue numu nutau nuebar numubar nutaubar",fmt="%.6e")
+        return bords,df_flux
+
 def cross(filename):
     data_cross = np.loadtxt(f"DUNE_TDR_data/anc/dune_globes/xsec/{filename}")
     df_cross=pd.DataFrame({'log_E':10**data_cross[:,0],'esig_e':data_cross[:,1],'esig_mu':data_cross[:,2],'esig_tau':data_cross[:,3],'esig_ae':data_cross[:,4],'esig_amu':data_cross[:,5],'esig_atau':data_cross[:,6]})
