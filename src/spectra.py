@@ -15,3 +15,7 @@ def spectre_final(dN,eff,df_smearing):
     dN_reco=spectre_reco(df_smearing,dN)
     dN_final=dN_reco*eff
     return dN_final
+
+def chi2(data,pred):
+    chi2=jnp.sum(((data-pred)**2)/pred)
+    return chi2
